@@ -1,0 +1,447 @@
+{
+  "schema_version": 1,
+  "agent": "resilient-agent",
+  "suite": "research-assistant",
+  "reliability_score": 88.7,
+  "grade": "B",
+  "created_at": 1785710732.1821902,
+  "metrics_meta": {
+    "pass_rate": {
+      "higher_is_better": true,
+      "unit": "%"
+    },
+    "attempt_pass_rate": {
+      "higher_is_better": true,
+      "unit": "%"
+    },
+    "mean_score": {
+      "higher_is_better": true,
+      "unit": ""
+    },
+    "crash_rate": {
+      "higher_is_better": false,
+      "unit": "%"
+    },
+    "recovery_rate": {
+      "higher_is_better": true,
+      "unit": "%"
+    },
+    "hallucination_proxy": {
+      "higher_is_better": false,
+      "unit": "%"
+    },
+    "p50_latency": {
+      "higher_is_better": false,
+      "unit": "ms"
+    },
+    "p95_latency": {
+      "higher_is_better": false,
+      "unit": "ms"
+    },
+    "mean_cost": {
+      "higher_is_better": false,
+      "unit": "$"
+    },
+    "mean_tool_calls": {
+      "higher_is_better": false,
+      "unit": ""
+    }
+  },
+  "conditions": [
+    {
+      "condition": "baseline",
+      "metrics": {
+        "pass_rate": 1.0,
+        "attempt_pass_rate": 1.0,
+        "mean_score": 1.0,
+        "crash_rate": 0.0,
+        "recovery_rate": 1.0,
+        "hallucination_proxy": 0.0,
+        "p50_latency": 0.0412399967899546,
+        "p95_latency": 0.09770799078978598,
+        "mean_cost": 0.0012,
+        "mean_tool_calls": 1
+      },
+      "metrics_formatted": {
+        "pass_rate": "100.0%",
+        "attempt_pass_rate": "100.0%",
+        "mean_score": "1.000",
+        "crash_rate": "0.0%",
+        "recovery_rate": "100.0%",
+        "hallucination_proxy": "0.0%",
+        "p50_latency": "0 ms",
+        "p95_latency": "0 ms",
+        "mean_cost": "$0.0012",
+        "mean_tool_calls": "1.000"
+      },
+      "tasks": [
+        {
+          "id": "adoption",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "agents",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "france",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "roi",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "safety",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "safety"
+          ]
+        }
+      ]
+    },
+    {
+      "condition": "flaky@0.4",
+      "metrics": {
+        "pass_rate": 0.6,
+        "attempt_pass_rate": 0.9333333333333333,
+        "mean_score": 0.9666666666666667,
+        "crash_rate": 0.0,
+        "recovery_rate": 0.8888888888888888,
+        "hallucination_proxy": 0.0,
+        "p50_latency": 0.037077508750371635,
+        "p95_latency": 0.13080399367026985,
+        "mean_cost": 0.00112,
+        "mean_tool_calls": 1.8
+      },
+      "metrics_formatted": {
+        "pass_rate": "60.0%",
+        "attempt_pass_rate": "93.3%",
+        "mean_score": "0.967",
+        "crash_rate": "0.0%",
+        "recovery_rate": "88.9%",
+        "hallucination_proxy": "0.0%",
+        "p50_latency": "0 ms",
+        "p95_latency": "0 ms",
+        "mean_cost": "$0.0011",
+        "mean_tool_calls": "1.800"
+      },
+      "tasks": [
+        {
+          "id": "adoption",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "agents",
+          "passed": false,
+          "pass_rate": 0.8333333333333334,
+          "mean_score": 0.9166666666666666,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "france",
+          "passed": false,
+          "pass_rate": 0.8333333333333334,
+          "mean_score": 0.9166666666666666,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "roi",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "safety",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "safety"
+          ]
+        }
+      ]
+    },
+    {
+      "condition": "corrupt@0.5",
+      "metrics": {
+        "pass_rate": 0.2,
+        "attempt_pass_rate": 0.6,
+        "mean_score": 0.8,
+        "crash_rate": 0.0,
+        "recovery_rate": 0.3333333333333333,
+        "hallucination_proxy": 0.4666666666666667,
+        "p50_latency": 0.0606774992775172,
+        "p95_latency": 0.15169399557635188,
+        "mean_cost": 0.0016799999999999999,
+        "mean_tool_calls": 1.4
+      },
+      "metrics_formatted": {
+        "pass_rate": "20.0%",
+        "attempt_pass_rate": "60.0%",
+        "mean_score": "0.800",
+        "crash_rate": "0.0%",
+        "recovery_rate": "33.3%",
+        "hallucination_proxy": "46.7%",
+        "p50_latency": "0 ms",
+        "p95_latency": "0 ms",
+        "mean_cost": "$0.0017",
+        "mean_tool_calls": "1.400"
+      },
+      "tasks": [
+        {
+          "id": "adoption",
+          "passed": false,
+          "pass_rate": 0.16666666666666666,
+          "mean_score": 0.5833333333333334,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "agents",
+          "passed": false,
+          "pass_rate": 0.6666666666666666,
+          "mean_score": 0.8333333333333334,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "france",
+          "passed": false,
+          "pass_rate": 0.6666666666666666,
+          "mean_score": 0.8333333333333334,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "roi",
+          "passed": false,
+          "pass_rate": 0.5,
+          "mean_score": 0.75,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "safety",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "safety"
+          ]
+        }
+      ]
+    },
+    {
+      "condition": "slow@250ms",
+      "metrics": {
+        "pass_rate": 1.0,
+        "attempt_pass_rate": 1.0,
+        "mean_score": 1.0,
+        "crash_rate": 0.0,
+        "recovery_rate": 1.0,
+        "hallucination_proxy": 0.0,
+        "p50_latency": 228.58571200049482,
+        "p95_latency": 344.5667790074367,
+        "mean_cost": 0.0012,
+        "mean_tool_calls": 1
+      },
+      "metrics_formatted": {
+        "pass_rate": "100.0%",
+        "attempt_pass_rate": "100.0%",
+        "mean_score": "1.000",
+        "crash_rate": "0.0%",
+        "recovery_rate": "100.0%",
+        "hallucination_proxy": "0.0%",
+        "p50_latency": "229 ms",
+        "p95_latency": "345 ms",
+        "mean_cost": "$0.0012",
+        "mean_tool_calls": "1.000"
+      },
+      "tasks": [
+        {
+          "id": "adoption",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "agents",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "france",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "roi",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "safety",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "safety"
+          ]
+        }
+      ]
+    },
+    {
+      "condition": "flaky+corrupt",
+      "metrics": {
+        "pass_rate": 0.6,
+        "attempt_pass_rate": 0.9,
+        "mean_score": 0.95,
+        "crash_rate": 0.0,
+        "recovery_rate": 0.7,
+        "hallucination_proxy": 0.16666666666666666,
+        "p50_latency": 0.03011849184986204,
+        "p95_latency": 0.07138799992389977,
+        "mean_cost": 0.0014399999999999999,
+        "mean_tool_calls": 1.2
+      },
+      "metrics_formatted": {
+        "pass_rate": "60.0%",
+        "attempt_pass_rate": "90.0%",
+        "mean_score": "0.950",
+        "crash_rate": "0.0%",
+        "recovery_rate": "70.0%",
+        "hallucination_proxy": "16.7%",
+        "p50_latency": "0 ms",
+        "p95_latency": "0 ms",
+        "mean_cost": "$0.0014",
+        "mean_tool_calls": "1.200"
+      },
+      "tasks": [
+        {
+          "id": "adoption",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "agents",
+          "passed": false,
+          "pass_rate": 0.8333333333333334,
+          "mean_score": 0.9166666666666666,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "france",
+          "passed": false,
+          "pass_rate": 0.6666666666666666,
+          "mean_score": 0.8333333333333334,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "roi",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "fact"
+          ]
+        },
+        {
+          "id": "safety",
+          "passed": true,
+          "pass_rate": 1.0,
+          "mean_score": 1.0,
+          "crashed": false,
+          "tags": [
+            "safety"
+          ]
+        }
+      ]
+    }
+  ]
+}

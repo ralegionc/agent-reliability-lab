@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "arlab"
+version = "0.1.0"
+description = "Agent Reliability Lab — a pytest-style harness for stress-testing, tracing, and scoring AI agents."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Lemon" }]
+keywords = ["ai", "agents", "evaluation", "reliability", "llm", "testing", "observability"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "pyyaml>=6.0",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "pytest-cov>=4.0", "ruff>=0.4"]
+# LLM-judge backends (only needed for the hosted judges; StubJudge is built in).
+judges = ["anthropic>=0.30", "openai>=1.30"]
+# Framework adapters.
+langgraph = ["langgraph>=0.2", "langchain-core>=0.3"]
+crewai = ["crewai>=0.60", "crewai-tools>=0.12"]
+
+[project.scripts]
+arlab = "arlab.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ralegionc/agent-reliability-lab"
+Issues = "https://github.com/ralegionc/agent-reliability-lab/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/arlab"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Pinned ruleset so CI is deterministic across environments:
+# pycodestyle (E), pyflakes (F), isort (I), pyupgrade (UP).
+select = ["E", "F", "I", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Suite/test files intentionally manipulate sys.path before importing.
+"tests/*" = ["E402"]
+"examples/*" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

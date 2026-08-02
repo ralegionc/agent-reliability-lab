@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests examples
+      - name: Test
+        run: pytest --cov=arlab --cov-report=term-missing
+      - name: Smoke-run example suites
+        run: |
+          arlab run examples/suites/demo_suite.py --no-open
+          arlab run examples/suites/judge_suite.py --no-open
+
+  regression-gate:
+    # Demonstrates the intended CI usage: score the agent, diff it against a
+    # stored baseline, and fail the build if reliability regressed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Produce candidate scorecard
+        run: arlab run examples/suites/demo_suite.py --no-open --no-html --out candidate
+      - name: Compare against committed baseline
+        run: |
+          if [ -f baselines/demo_suite.json ]; then
+            arlab compare baselines/demo_suite.json candidate \
+              --rel-tolerance 0.05 --max-score-drop 2.0 --fail-on-regression
+          else
+            echo "No baseline committed yet — skipping gate."
+            echo "Seed one with: cp candidate/*.arlab.json baselines/demo_suite.json"
+          fi
