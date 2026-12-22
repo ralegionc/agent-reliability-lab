@@ -14,6 +14,7 @@ from pathlib import Path
 from rich.console import Console
 
 from .compare import compare_files
+from .explorer import write_explorer
 from .loader import load_spec
 from .report import (
     print_comparison,
@@ -57,6 +58,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not args.no_html:
         html_path = write_html(card, outdir / f"{stem}.html")
         console.print(f"[dim]HTML report:[/dim] {html_path}")
+        traces_path = write_explorer(card, outdir / f"{stem}.traces.html")
+        console.print(f"[dim]Trace explorer:[/dim] {traces_path}")
         if not args.no_open:
             try:
                 webbrowser.open(html_path.resolve().as_uri())
@@ -108,6 +111,8 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             detail.append(f"{len(gated)} metric regression(s)")
         if cmp.broken_tasks:
             detail.append(f"{len(cmp.broken_tasks)} task(s) broke")
+        if cmp.broken_turns:
+            detail.append(f"{len(cmp.broken_turns)} turn(s) broke")
         if cmp.score_delta < -abs(args.max_score_drop):
             detail.append(f"score dropped {abs(cmp.score_delta):.1f}")
         console.print(f"\n[red]REGRESSED[/red] — {', '.join(detail)}")
@@ -132,7 +137,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--out", default="reports", help="output directory (default: reports/)")
     run.add_argument("--min-score", type=float, default=0.0,
                      help="fail (exit 1) if reliability score is below this")
-    run.add_argument("--no-html", action="store_true", help="skip HTML report")
+    run.add_argument("--no-html", action="store_true",
+                     help="skip the HTML report and trace explorer")
     run.add_argument("--no-open", action="store_true", help="do not open HTML in a browser")
     run.set_defaults(func=_cmd_run)
 

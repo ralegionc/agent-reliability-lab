@@ -9,8 +9,14 @@ from __future__ import annotations
 
 import time
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
+
+# (tracer run id, span id) of the span currently open in this context. A context
+# variable rather than a stack on the tracer, so tools a framework runs in
+# parallel become siblings instead of nesting inside each other.
+_open_span: ContextVar[tuple[str, str] | None] = ContextVar("arlab_open_span", default=None)
 
 
 @dataclass
@@ -18,7 +24,8 @@ class Span:
     """A single recorded operation (usually a tool call) inside a task run."""
 
     name: str
-    kind: str = "tool"  # "tool" | "llm" | "agent" | "error"
+    # "tool" | "llm" | "agent" | "error" | "conversation" | "fault"
+    kind: str = "tool"
     input: Any = None
     output: Any = None
     error: str | None = None
@@ -29,6 +36,10 @@ class Span:
     tokens_out: int = 0
     cost_usd: float = 0.0
     attributes: dict[str, Any] = field(default_factory=dict)
+    # 1-based conversation turn (None for spans that cover the whole conversation).
+    turn: int | None = None
+    span_id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    parent_id: str | None = None
 
     @property
     def latency_ms(self) -> float:
@@ -42,6 +53,9 @@ class Span:
         return {
             "name": self.name,
             "kind": self.kind,
+            "turn": self.turn,
+            "span_id": self.span_id,
+            "parent_id": self.parent_id,
             "input": _safe(self.input),
             "output": _safe(self.output),
             "error": self.error,
@@ -90,6 +104,9 @@ class Trace:
     def errors(self) -> list[Span]:
         return [s for s in self.spans if not s.ok]
 
+    def in_turn(self, turn: int) -> list[Span]:
+        return [s for s in self.spans if s.turn == turn]
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id,
@@ -105,21 +122,47 @@ class Tracer:
 
     def __init__(self, trace: Trace):
         self._trace = trace
+        # Set by the runner before each turn; stamped on every span opened after.
+        self.turn: int | None = None
+        # Parent for spans opened on a thread that did not inherit our context.
+        self._root_id: str | None = None
 
     def span(self, name: str, kind: str = "tool", **attributes: Any) -> _SpanCtx:
-        return _SpanCtx(self._trace, name, kind, attributes)
+        return _SpanCtx(self, name, kind, attributes)
+
+    def record(self, span: Span) -> Span:
+        """Add an instantaneous span, placed in the current turn and parent."""
+        self._place(span)
+        span.started_at = span.ended_at = time.perf_counter()
+        self._trace.add(span)
+        return span
+
+    def _place(self, span: Span) -> None:
+        span.turn = self.turn
+        current = _open_span.get()
+        inherited = current is not None and current[0] == self._trace.run_id
+        span.parent_id = current[1] if inherited else self._root_id
 
 
 class _SpanCtx:
-    def __init__(self, trace: Trace, name: str, kind: str, attributes: dict[str, Any]):
-        self._trace = trace
+    def __init__(self, tracer: Tracer, name: str, kind: str, attributes: dict[str, Any]):
+        self._tracer = tracer
+        self._trace = tracer._trace
         self._span = Span(name=name, kind=kind, attributes=attributes)
 
     def __enter__(self) -> Span:
+        self._tracer._place(self._span)
+        self._token = _open_span.set((self._trace.run_id, self._span.span_id))
+        self._outer_root = self._tracer._root_id
+        if self._span.kind in ("agent", "conversation"):
+            self._tracer._root_id = self._span.span_id
         self._span.started_at = time.perf_counter()
         return self._span
 
     def __exit__(self, exc_type, exc, tb) -> bool:
+        _open_span.reset(self._token)
+        if self._span.kind in ("agent", "conversation"):
+            self._tracer._root_id = self._outer_root
         self._span.ended_at = time.perf_counter()
         if exc is not None:
             self._span.error = f"{exc_type.__name__}: {exc}"

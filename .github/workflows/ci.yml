@@ -30,6 +30,7 @@ jobs:
         run: |
           arlab run examples/suites/demo_suite.py --no-open
           arlab run examples/suites/judge_suite.py --no-open
+          arlab run examples/suites/conversation_suite.py --no-open
 
   regression-gate:
     # Demonstrates the intended CI usage: score the agent, diff it against a

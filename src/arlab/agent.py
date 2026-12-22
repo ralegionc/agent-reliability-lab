@@ -15,12 +15,34 @@ from .tools import ToolRegistry
 
 
 @dataclass
+class ConversationState:
+    """What survives from one turn to the next. Fresh for every attempt.
+
+    ``history`` is the visible transcript (``{"role", "content"}`` messages, the
+    shape chat models and frameworks already take). ``state`` is the agent's own
+    scratchpad. Faults may damage both between turns.
+    """
+
+    conversation_id: str = ""
+    history: list[dict[str, Any]] = field(default_factory=list)
+    state: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class AgentContext:
-    """Everything an agent is given for a single task run."""
+    """Everything an agent is given for one turn (a single-shot task is one turn).
+
+    Agent objects are shared between attempts, so conversation memory belongs in
+    ``state``, never on ``self``.
+    """
 
     task_input: Any
     tools: ToolRegistry
     metadata: dict[str, Any] = field(default_factory=dict)
+    turn: int = 1
+    history: list[dict[str, Any]] = field(default_factory=list)
+    state: dict[str, Any] = field(default_factory=dict)
+    conversation_id: str = ""
 
 
 @dataclass

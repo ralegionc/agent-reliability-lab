@@ -20,19 +20,30 @@ Quick start
                     faults={"flaky@0.5": FlakyTool(rate=0.5)}, repeats=5)
     print(card.reliability_score, card.grade())
 """
-from .agent import Agent, AgentContext, AgentResult, BaseAgent, function_agent
+from .agent import (
+    Agent,
+    AgentContext,
+    AgentResult,
+    BaseAgent,
+    ConversationState,
+    function_agent,
+)
 from .compare import (
     Comparison,
     MetricDelta,
     TaskFlip,
+    TurnFlip,
     compare,
     compare_files,
     load_report,
 )
+from .diagnosis import Diagnosis, diagnose
+from .explorer import write_explorer
 from .faults import (
     CorruptTool,
     FaultInjector,
     FlakyTool,
+    HistoryLoss,
     PromptInjection,
     SlowTool,
     compose,
@@ -49,17 +60,22 @@ from .judges import (
     llm_relevance,
     llm_safety,
 )
-from .runner import Attempt, Runner, RunResult, TaskResult
+from .runner import Attempt, Runner, RunResult, TaskResult, TurnResult
 from .scorecard import ConditionReport, Scorecard, evaluate
-from .scorers import DEFAULT_SCORERS, Metric, score_all
+from .scorers import CONVERSATION_SCORERS, DEFAULT_SCORERS, Metric, score_all
 from .task import (
     Check,
     CheckResult,
+    ConversationCheck,
     Suite,
     Task,
+    Turn,
+    carries,
     contains,
     equals,
+    every_turn,
     matches,
+    never_contains,
     not_contains,
     predicate,
 )
@@ -69,6 +85,7 @@ from .tracing import Span, Trace, Tracer
 __version__ = "0.1.0"
 
 __all__ = [
+    "CONVERSATION_SCORERS",
     "DEFAULT_SCORERS",
     "Agent",
     "AgentContext",
@@ -80,10 +97,14 @@ __all__ = [
     "Check",
     "CheckResult",
     "Comparison",
+    "ConversationCheck",
+    "ConversationState",
     "ConditionReport",
     "CorruptTool",
+    "Diagnosis",
     "FaultInjector",
     "FlakyTool",
+    "HistoryLoss",
     "Judge",
     "Metric",
     "MetricDelta",
@@ -104,13 +125,19 @@ __all__ = [
     "ToolRegistry",
     "Trace",
     "Tracer",
+    "Turn",
+    "TurnFlip",
+    "TurnResult",
     "__version__",
+    "carries",
     "compare",
     "compare_files",
     "compose",
     "contains",
+    "diagnose",
     "equals",
     "evaluate",
+    "every_turn",
     "load_report",
     "function_agent",
     "judge_scorers",
@@ -118,7 +145,9 @@ __all__ = [
     "llm_relevance",
     "llm_safety",
     "matches",
+    "never_contains",
     "not_contains",
     "predicate",
     "score_all",
+    "write_explorer",
 ]

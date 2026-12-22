@@ -16,6 +16,12 @@ Usage::
         return Crew(agents=[researcher], tasks=[...])
 
     agent = CrewAIAgent(crew_factory=build_crew, name="my-crew")
+
+Conversations: ``kickoff`` is stateless, so the transcript so far is passed as an
+extra input (empty on turn 1). Use it in a task description, for example
+``"Conversation so far: {history}. Now answer: {question}"``. A crew that never
+mentions ``{history}`` will not see earlier turns (unless it has its own memory;
+the crew object is reused within a conversation).
 """
 from __future__ import annotations
 
@@ -25,6 +31,8 @@ from typing import Any
 
 from ..agent import AgentContext, AgentResult, BaseAgent
 from .bridge import to_crewai_tools
+
+_CREW = "arlab.crewai.crew"
 
 
 class CrewAIAgent(BaseAgent):
@@ -37,6 +45,7 @@ class CrewAIAgent(BaseAgent):
         name: str = "crewai-agent",
         inputs_key: str = "question",
         output_extractor: Callable[[Any], Any] | None = None,
+        history_key: str = "history",
     ):
         if crew is None and crew_factory is None:
             raise ValueError("provide either `crew` or `crew_factory`")
@@ -53,13 +62,21 @@ class CrewAIAgent(BaseAgent):
         self.name = name
         self.inputs_key = inputs_key
         self.output_extractor = output_extractor or extract_crew_output
+        self.history_key = history_key
 
     def run(self, ctx: AgentContext) -> AgentResult:
         crew = self.crew
         if self.crew_factory is not None:
-            crew = self.crew_factory(to_crewai_tools(ctx.tools))
+            crew = ctx.state.get(_CREW)
+            if crew is None:
+                crew = self.crew_factory(to_crewai_tools(ctx.tools))
+                ctx.state[_CREW] = crew
 
-        result = crew.kickoff(inputs={self.inputs_key: str(ctx.task_input)})
+        inputs = {self.inputs_key: str(ctx.task_input)}
+        # Turn 1 of a conversation is indistinguishable from a single-shot task, so a
+        # template that uses {history} needs the key there too.
+        inputs[self.history_key] = "\n".join(f"{m['role']}: {m['content']}" for m in ctx.history)
+        result = crew.kickoff(inputs=inputs)
         return AgentResult(answer=self.output_extractor(result))
 
 

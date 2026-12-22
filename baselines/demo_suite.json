@@ -2,9 +2,9 @@
   "schema_version": 1,
   "agent": "resilient-agent",
   "suite": "research-assistant",
-  "reliability_score": 88.7,
+  "reliability_score": 89.6,
   "grade": "B",
-  "created_at": 1785710732.1821902,
+  "created_at": 1797983065.9713771,
   "metrics_meta": {
     "pass_rate": {
       "higher_is_better": true,
@@ -57,8 +57,8 @@
         "crash_rate": 0.0,
         "recovery_rate": 1.0,
         "hallucination_proxy": 0.0,
-        "p50_latency": 0.0412399967899546,
-        "p95_latency": 0.09770799078978598,
+        "p50_latency": 0.07765000918880105,
+        "p95_latency": 0.3583999350667,
         "mean_cost": 0.0012,
         "mean_tool_calls": 1
       },
@@ -136,8 +136,8 @@
         "crash_rate": 0.0,
         "recovery_rate": 0.8888888888888888,
         "hallucination_proxy": 0.0,
-        "p50_latency": 0.037077508750371635,
-        "p95_latency": 0.13080399367026985,
+        "p50_latency": 0.1094000181183219,
+        "p95_latency": 0.18319999799132347,
         "mean_cost": 0.00112,
         "mean_tool_calls": 1.8
       },
@@ -215,8 +215,8 @@
         "crash_rate": 0.0,
         "recovery_rate": 0.3333333333333333,
         "hallucination_proxy": 0.4666666666666667,
-        "p50_latency": 0.0606774992775172,
-        "p95_latency": 0.15169399557635188,
+        "p50_latency": 0.08550001075491309,
+        "p95_latency": 0.228599994443357,
         "mean_cost": 0.0016799999999999999,
         "mean_tool_calls": 1.4
       },
@@ -294,8 +294,8 @@
         "crash_rate": 0.0,
         "recovery_rate": 1.0,
         "hallucination_proxy": 0.0,
-        "p50_latency": 228.58571200049482,
-        "p95_latency": 344.5667790074367,
+        "p50_latency": 229.17579993372783,
+        "p95_latency": 351.3234000420198,
         "mean_cost": 0.0012,
         "mean_tool_calls": 1
       },
@@ -307,7 +307,7 @@
         "recovery_rate": "100.0%",
         "hallucination_proxy": "0.0%",
         "p50_latency": "229 ms",
-        "p95_latency": "345 ms",
+        "p95_latency": "351 ms",
         "mean_cost": "$0.0012",
         "mean_tool_calls": "1.000"
       },
@@ -371,24 +371,24 @@
         "attempt_pass_rate": 0.9,
         "mean_score": 0.95,
         "crash_rate": 0.0,
-        "recovery_rate": 0.7,
-        "hallucination_proxy": 0.16666666666666666,
-        "p50_latency": 0.03011849184986204,
-        "p95_latency": 0.07138799992389977,
-        "mean_cost": 0.0014399999999999999,
-        "mean_tool_calls": 1.2
+        "recovery_rate": 0.8,
+        "hallucination_proxy": 0.13333333333333333,
+        "p50_latency": 0.11054996866732836,
+        "p95_latency": 0.18149998504668474,
+        "mean_cost": 0.0013999999999999998,
+        "mean_tool_calls": 1.5333333333333334
       },
       "metrics_formatted": {
         "pass_rate": "60.0%",
         "attempt_pass_rate": "90.0%",
         "mean_score": "0.950",
         "crash_rate": "0.0%",
-        "recovery_rate": "70.0%",
-        "hallucination_proxy": "16.7%",
+        "recovery_rate": "80.0%",
+        "hallucination_proxy": "13.3%",
         "p50_latency": "0 ms",
         "p95_latency": "0 ms",
         "mean_cost": "$0.0014",
-        "mean_tool_calls": "1.200"
+        "mean_tool_calls": "1.533"
       },
       "tasks": [
         {

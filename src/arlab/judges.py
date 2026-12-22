@@ -332,45 +332,61 @@ def _extract(prompt: str, section: str) -> str:
 # --------------------------------------------------------------------------
 # Scorer factories
 # --------------------------------------------------------------------------
-def _context_from_attempt(attempt: Any) -> str:
-    """Everything the agent actually saw from its tools, as judge context."""
+def _context_from_attempt(attempt: Any, upto_turn: int | None = None) -> str:
+    """Everything the agent actually saw from its tools, as judge context.
+
+    ``upto_turn`` limits this to what was known by that turn of a conversation.
+    """
     parts = []
     for span in attempt.trace.spans:
+        if upto_turn is not None and (span.turn or 0) > upto_turn:
+            continue
         if span.kind == "tool" and span.ok and span.output is not None:
             parts.append(str(span.output))
     return "\n".join(parts)
 
 
+def _exchanges(task: Any, attempt: Any) -> list[tuple[str, str, str]]:
+    """(question, context, answer) triples to judge: one per conversation turn."""
+    if not task.multi_turn:
+        return [(str(task.input), _context_from_attempt(attempt), str(attempt.answer or ""))]
+    out = []
+    said: list[str] = []
+    for turn in attempt.turns:
+        # What the user said so far is legitimate grounding, same as tool output.
+        said.append(f"User said: {turn.input}")
+        context = "\n".join([*said, _context_from_attempt(attempt, turn.index)])
+        out.append((str(turn.input), context, str(turn.answer or "")))
+    return out
+
+
 def _make_scorer(criterion: str, judge: Judge, metric_name: str, max_samples: int | None):
     def scorer(run: RunResult) -> Metric:
-        pairs = [
-            (tr.task, a)
+        samples = [
+            triple
             for tr in run.task_results
             for a in tr.attempts
             if not a.crashed
+            for triple in _exchanges(tr.task, a)
         ]
-        if not pairs:
+        unit = "turns" if any(tr.task.multi_turn for tr in run.task_results) else "attempts"
+        if not samples:
             return Metric(metric_name, 0.0, "%", detail="no scorable attempts")
 
         # Deterministic, evenly-spaced sampling so the budget covers all tasks
         # rather than exhausting itself on the first one.
-        if max_samples is not None and len(pairs) > max_samples:
-            step = len(pairs) / max_samples
-            pairs = [pairs[int(i * step)] for i in range(max_samples)]
+        if max_samples is not None and len(samples) > max_samples:
+            step = len(samples) / max_samples
+            samples = [samples[int(i * step)] for i in range(max_samples)]
 
         scores = []
-        for task, attempt in pairs:
-            prompt = build_prompt(
-                criterion,
-                question=str(task.input),
-                context=_context_from_attempt(attempt),
-                answer=str(attempt.answer or ""),
-            )
+        for question, context, answer in samples:
+            prompt = build_prompt(criterion, question=question, context=context, answer=answer)
             scores.append(judge.judge(prompt).score)
 
         value = sum(scores) / len(scores)
         return Metric(metric_name, value, "%", higher_is_better=True,
-                      detail=f"judged {len(scores)} attempts via {judge.name}")
+                      detail=f"judged {len(scores)} {unit} via {judge.name}")
 
     scorer.__name__ = metric_name
     return scorer

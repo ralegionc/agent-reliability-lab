@@ -7,7 +7,16 @@ registry**" — which is what keeps tracing and fault injection honest.
 """
 import pytest
 
-from arlab import CorruptTool, FlakyTool, Runner, Suite, Task, ToolRegistry, contains
+from arlab import (
+    CorruptTool,
+    FlakyTool,
+    HistoryLoss,
+    Runner,
+    Suite,
+    Task,
+    ToolRegistry,
+    contains,
+)
 from arlab.adapters import (
     BridgedTool,
     CrewAIAgent,
@@ -166,3 +175,94 @@ def test_bridged_tool_custom_description():
     reg = make_tools()
     t = BridgedTool(reg, "search")
     assert "search" in t.description
+
+
+# -- conversations ----------------------------------------------------------
+class FakeGraph:
+    """Echoes how many messages it was given; optionally keeps threads itself."""
+
+    def __init__(self, tools, checkpointer=None):
+        self.tools, self.checkpointer, self.threads = tools, checkpointer, {}
+        self.calls = []
+
+    def invoke(self, payload, config=None):
+        messages = list(payload["messages"])
+        self.calls.append(len(messages))
+        if self.checkpointer:
+            thread = config["configurable"]["thread_id"]
+            messages = self.threads.setdefault(thread, []) + messages
+        tool = {"role": "tool", "content": self.tools[0].invoke("q")}
+        users = [m["content"] for m in messages if m["role"] == "user"]
+        messages += [tool, {"role": "assistant", "content": " ".join(users)}]
+        if self.checkpointer:
+            self.threads[config["configurable"]["thread_id"]] = messages
+        return {"messages": messages}
+
+
+CONVO = Suite("s", [Task("t", turns=["one", "two", "three"], checks=[contains("one two three")])])
+
+
+@pytest.mark.parametrize("checkpointer, sent", [(None, [1, 4, 7]), (object(), [1, 1, 1])])
+def test_langgraph_conversation_state(checkpointer, sent):
+    graphs = []
+
+    def factory(tools):
+        graphs.append(FakeGraph(tools, checkpointer))
+        return graphs[-1]
+
+    agent = LangGraphAgent(graph_factory=factory, config={"configurable": {"thread_id": "x"}})
+    run = Runner(make_tools, repeats=2).run(agent, CONVO)
+    attempts = run.task_results[0].attempts
+    assert all(a.passed for a in attempts)  # and no memory leaks between attempts
+    assert [g.calls for g in graphs] == [sent, sent]  # one graph per conversation
+    # Without a checkpointer, tool messages are carried too, not just the chat text.
+    assert [s.turn for s in attempts[0].trace.tool_calls] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("checkpointer", [None, object()])
+def test_history_loss_reaches_langgraph_memory(checkpointer):
+    agent = LangGraphAgent(graph_factory=lambda t: FakeGraph(t, checkpointer))
+    run = Runner(make_tools, fault=HistoryLoss(turns=3, keep_last=0)).run(agent, CONVO)
+    assert run.task_results[0].attempts[0].answer == "three"
+
+
+def test_langgraph_graph_that_returns_only_the_reply_still_gets_history():
+    seen = []
+
+    class G:
+        def invoke(self, payload):
+            seen.append([m["content"] for m in payload["messages"]])
+            return {"messages": [{"role": "assistant", "content": "r"}]}
+
+    Runner(make_tools).run(LangGraphAgent(graph_factory=lambda t: G()), CONVO)
+    assert seen[2] == ["one", "r", "two", "r", "three"]
+
+
+def test_langgraph_custom_schema_gets_history_key():
+    seen = []
+
+    class G:
+        def invoke(self, payload):
+            seen.append((payload["question"], len(payload["chat"])))
+            return {"answer": "one two three"}
+
+    agent = LangGraphAgent(graph_factory=lambda t: G(), input_key="question", history_key="chat")
+    assert Runner(make_tools).run(agent, CONVO).task_results[0].passed
+    assert seen == [("one", 0), ("two", 2), ("three", 4)]
+
+
+def test_crewai_conversation_passes_transcript_and_reuses_the_crew():
+    built, seen = [], []
+
+    def factory(tools):
+        class C:
+            def kickoff(self, inputs=None):
+                seen.append(inputs["history"])
+                return inputs["question"]
+        built.append(1)
+        return C()
+
+    Runner(make_tools).run(CrewAIAgent(crew_factory=factory), CONVO)
+    assert seen == ["", "user: one\nassistant: one",
+                    "user: one\nassistant: one\nuser: two\nassistant: two"]
+    assert len(built) == 1

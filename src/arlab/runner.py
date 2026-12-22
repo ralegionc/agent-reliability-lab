@@ -4,16 +4,21 @@ For each task the runner builds a fresh tracer + tool registry, runs the agent
 (optionally multiple times to measure flakiness), applies the task's checks,
 and packages everything into a :class:`TaskResult`. Fault injection is applied
 here by transforming the tool registry before the agent sees it.
+
+A task is a script of one or more user turns. All turns of an attempt share one
+registry, one trace and one :class:`~arlab.agent.ConversationState`; the runner
+sends them in order, carrying the transcript and the agent's state forward.
 """
 from __future__ import annotations
 
 import time
 import traceback
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .agent import Agent, AgentContext, AgentResult
+from .agent import Agent, AgentContext, AgentResult, ConversationState
 from .task import CheckResult, Suite, Task
 from .tools import ToolRegistry
 from .tracing import Span, Trace, Tracer
@@ -25,6 +30,27 @@ ToolFactory = Callable[[], ToolRegistry]
 
 
 @dataclass
+class TurnResult:
+    """What happened in one turn of an attempt."""
+
+    index: int  # 1-based
+    input: Any = None
+    answer: Any = None
+    # Every check that is about this turn, whether declared on the turn or not.
+    checks: list[tuple[str, CheckResult]] = field(default_factory=list)
+    reached: bool = False  # False when an earlier turn crashed
+    crashed: bool = False
+
+    @property
+    def passed(self) -> bool:
+        """Reached, did not crash, and no check blames it.
+
+        A turn without expectations passes by surviving.
+        """
+        return self.reached and not self.crashed and all(c.passed for _, c in self.checks)
+
+
+@dataclass
 class Attempt:
     """One execution of the agent against one task."""
 
@@ -33,6 +59,12 @@ class Attempt:
     checks: list[tuple[str, CheckResult]] = field(default_factory=list)
     crashed: bool = False
     error: str | None = None
+    # One entry per scripted turn; a single-shot task has exactly one.
+    turns: list[TurnResult] = field(default_factory=list)
+
+    @property
+    def first_failed_turn(self) -> int | None:
+        return next((t.index for t in self.turns if not t.passed), None)
 
     @property
     def passed(self) -> bool:
@@ -72,6 +104,16 @@ class TaskResult:
     def crashed_any(self) -> bool:
         return any(a.crashed for a in self.attempts)
 
+    @property
+    def turn_pass_rates(self) -> list[float]:
+        """Share of attempts in which each turn passed, in turn order."""
+        if not self.attempts:
+            return []
+        return [
+            sum(1 for t in turns if t.passed) / len(turns)
+            for turns in zip(*(a.turns for a in self.attempts))
+        ]
+
 
 @dataclass
 class RunResult:
@@ -103,6 +145,7 @@ class Runner:
         # Reset fault RNG so each run is reproducible regardless of prior use.
         if self.fault is not None and hasattr(self.fault, "reset"):
             self.fault.reset()
+        self._warn_unreachable_turns(suite)
         result = RunResult(
             suite_name=suite.name, agent_name=agent.name, condition=self.condition
         )
@@ -113,6 +156,19 @@ class Runner:
             result.task_results.append(tr)
         return result
 
+    def _warn_unreachable_turns(self, suite: Suite) -> None:
+        """A fault aimed past the end of every script would silently test nothing."""
+        longest = max((len(task.script()) for task in suite), default=0)
+        for injector in getattr(self.fault, "injectors", [self.fault]):
+            turns = getattr(injector, "turns", None)
+            if turns and longest and min(turns) > longest:
+                warnings.warn(
+                    f"condition {self.condition!r} targets turn(s) {sorted(turns)} but the "
+                    f"longest task in {suite.name!r} has {longest}; the fault never fires",
+                    UserWarning,
+                    stacklevel=3,
+                )
+
     def _run_once(self, agent: Agent, task: Task) -> Attempt:
         trace = Trace()
         tracer = Tracer(trace)
@@ -120,23 +176,67 @@ class Runner:
         if self.fault is not None:
             registry = self.fault(registry, tracer)
 
-        attempt = Attempt(trace=trace)
-        with tracer.span(agent.name, kind="agent") as root:
-            root.input = task.input
-            try:
-                out = agent.run(AgentContext(task_input=task.input, tools=registry))
-                answer = out.answer if isinstance(out, AgentResult) else out
-                attempt.answer = answer
-                root.output = answer
-            except Exception as exc:  # agent blew up — that is a reliability signal
-                attempt.crashed = True
-                attempt.error = f"{type(exc).__name__}: {exc}"
-                trace.add(
-                    Span(name="agent-crash", kind="error", error=attempt.error,
-                         attributes={"traceback": traceback.format_exc()[-800:]})
-                )
+        attempt = Attempt(
+            trace=trace,
+            turns=[TurnResult(index=i, input=turn.input)
+                   for i, turn in enumerate(task.script(), start=1)],
+        )
+        if task.multi_turn:
+            with tracer.span(task.id, kind="conversation") as root:
+                root.input = [t.input for t in attempt.turns]
+                self._converse(agent, attempt, registry, tracer)
+                root.output = attempt.answer
+        else:
+            self._converse(agent, attempt, registry, tracer)
         trace.finish()
 
-        if not attempt.crashed:
-            attempt.checks = task.evaluate(attempt.answer)
+        # After a crash the turns before it are still judged on their own checks.
+        # Otherwise a bad turn 2 would look healthy just because turn 4 crashed.
+        answers = [t.answer for t in attempt.turns if t.reached and not t.crashed]
+        attempt.checks = task.evaluate_conversation(answers, complete=not attempt.crashed)
+        for name, result in attempt.checks:
+            for turn in attempt.turns:
+                if turn.index in result.turns:
+                    turn.checks.append((name, result))
         return attempt
+
+    def _converse(self, agent: Agent, attempt: Attempt, registry: ToolRegistry,
+                  tracer: Tracer) -> None:
+        """Send every scripted turn, stopping at the first crash."""
+        convo = ConversationState(conversation_id=attempt.trace.run_id)
+        before_turn = getattr(self.fault, "before_turn", None)
+
+        for turn in attempt.turns:
+            tracer.turn = turn.index
+            turn.reached = True
+            with tracer.span(agent.name, kind="agent") as span:
+                span.input = turn.input
+                if before_turn is not None:
+                    before_turn(convo, tracer)
+                try:
+                    out = agent.run(AgentContext(
+                        task_input=turn.input,
+                        tools=registry,
+                        turn=turn.index,
+                        history=[dict(m) for m in convo.history],
+                        state=convo.state,
+                        conversation_id=convo.conversation_id,
+                    ))
+                    turn.answer = out.answer if isinstance(out, AgentResult) else out
+                    span.output = turn.answer
+                except Exception as exc:  # agent blew up, that is a reliability signal
+                    turn.crashed = attempt.crashed = True
+                    attempt.error = f"{type(exc).__name__}: {exc}"
+                    tracer.record(
+                        Span(name="agent-crash", kind="error", error=attempt.error,
+                             attributes={"traceback": traceback.format_exc()[-800:]})
+                    )
+            if turn.crashed:
+                break
+            convo.history += [
+                {"role": "user", "content": str(turn.input)},
+                {"role": "assistant", "content": str(turn.answer)},
+            ]
+        tracer.turn = None
+        if not attempt.crashed:
+            attempt.answer = attempt.turns[-1].answer

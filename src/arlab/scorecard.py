@@ -12,8 +12,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .agent import Agent
-from .runner import FaultPolicy, Runner, RunResult, ToolFactory
-from .scorers import DEFAULT_SCORERS, Metric, Scorer, score_all
+from .runner import FaultPolicy, Runner, RunResult, TaskResult, ToolFactory
+from .scorers import CONVERSATION_SCORERS, DEFAULT_SCORERS, Metric, Scorer, score_all
 from .task import Suite
 
 
@@ -109,6 +109,7 @@ class Scorecard:
                             "mean_score": tr.mean_score,
                             "crashed": tr.crashed_any,
                             "tags": tr.task.tags,
+                            **_turns_dict(tr),
                         }
                         for tr in c.run.task_results
                     ],
@@ -116,6 +117,18 @@ class Scorecard:
                 for c in self.conditions
             ],
         }
+
+
+def _turns_dict(tr: TaskResult) -> dict[str, Any]:
+    """Per-turn results, present only for multi-turn tasks."""
+    if not tr.task.multi_turn:
+        return {}
+    return {
+        "turns": [
+            {"turn": i, "passed": rate == 1.0, "pass_rate": rate}
+            for i, rate in enumerate(tr.turn_pass_rates, start=1)
+        ]
+    }
 
 
 def evaluate(
@@ -126,8 +139,15 @@ def evaluate(
     repeats: int = 1,
     scorers: list[Scorer] | None = None,
 ) -> Scorecard:
-    """Run the full baseline + fault matrix and return a :class:`Scorecard`."""
-    scorers = scorers or DEFAULT_SCORERS
+    """Run the full baseline + fault matrix and return a :class:`Scorecard`.
+
+    Without explicit ``scorers`` you get :data:`DEFAULT_SCORERS`, plus
+    :data:`CONVERSATION_SCORERS` if any task in the suite is multi-turn.
+    """
+    if not scorers:
+        scorers = list(DEFAULT_SCORERS)
+        if any(task.multi_turn for task in suite):
+            scorers += CONVERSATION_SCORERS
     card = Scorecard(agent_name=agent.name, suite_name=suite.name)
 
     conditions: list[tuple[str, FaultPolicy | None]] = [("baseline", None)]

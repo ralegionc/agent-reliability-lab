@@ -180,6 +180,25 @@ class TaskFlip:
 
 
 @dataclass
+class TurnFlip:
+    """A conversation turn that flipped between passing and failing.
+
+    Finer than a task flip: it says where in the conversation behaviour changed,
+    and it catches a task that was already failing and now fails earlier.
+    """
+
+    condition: str
+    task_id: str
+    turn: int
+    before_passed: bool
+    after_passed: bool
+
+    @property
+    def broke(self) -> bool:
+        return self.before_passed and not self.after_passed
+
+
+@dataclass
 class Comparison:
     before_label: str
     after_label: str
@@ -189,6 +208,7 @@ class Comparison:
     grade_after: str
     deltas: list[MetricDelta] = field(default_factory=list)
     flips: list[TaskFlip] = field(default_factory=list)
+    turn_flips: list[TurnFlip] = field(default_factory=list)
     tolerance: float = 0.0
     rel_tolerance: float = 0.0
     warnings: list[str] = field(default_factory=list)
@@ -224,11 +244,19 @@ class Comparison:
     def fixed_tasks(self) -> list[TaskFlip]:
         return [f for f in self.flips if f.fixed]
 
+    @property
+    def broken_turns(self) -> list[TurnFlip]:
+        return [f for f in self.turn_flips if f.broke]
+
+    @property
+    def fixed_turns(self) -> list[TurnFlip]:
+        return [f for f in self.turn_flips if not f.broke]
+
     def has_regressed(self, min_score_drop: float = 0.0, strict: bool = False) -> bool:
         """True if anything got materially worse.
 
         A regression is any out-of-tolerance correctness-metric drop, any task
-        that flipped from passing to failing, or a headline score drop beyond
+        or conversation turn that flipped from passing to failing, or a headline score drop beyond
         ``min_score_drop``. With ``strict=True``, efficiency metrics (cost,
         latency, tool-call count) also count.
         """
@@ -236,6 +264,7 @@ class Comparison:
         return bool(
             regressions
             or self.broken_tasks
+            or self.broken_turns
             or self.score_delta < -abs(min_score_drop)
         )
 
@@ -268,6 +297,14 @@ class Comparison:
             ],
             "fixed_tasks": [
                 {"condition": f.condition, "task": f.task_id} for f in self.fixed_tasks
+            ],
+            "broken_turns": [
+                {"condition": f.condition, "task": f.task_id, "turn": f.turn}
+                for f in self.broken_turns
+            ],
+            "fixed_turns": [
+                {"condition": f.condition, "task": f.task_id, "turn": f.turn}
+                for f in self.fixed_turns
             ],
             "warnings": self.warnings,
         }
@@ -358,6 +395,18 @@ def compare(
                         after_passed=bool(task["passed"]),
                     )
                 )
+            b_turns, a_turns = prev.get("turns", []), task.get("turns", [])
+            if len(b_turns) != len(a_turns):
+                # A rewritten script: turn N is no longer the same question.
+                cmp.warnings.append(
+                    f"turn count of {task['id']!r} in {name!r} changed: "
+                    f"{len(b_turns)} -> {len(a_turns)}, turns not compared"
+                )
+                continue
+            for bt, at in zip(b_turns, a_turns):
+                if bool(bt["passed"]) != bool(at["passed"]):
+                    cmp.turn_flips.append(TurnFlip(name, task["id"], int(at["turn"]),
+                                                   bool(bt["passed"]), bool(at["passed"])))
 
     return cmp
 

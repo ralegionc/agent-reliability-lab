@@ -12,7 +12,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from statistics import mean, median
 
-from .runner import RunResult
+from .diagnosis import has_carryover, has_delayed_failure, is_faulty
+from .runner import Attempt, RunResult
 
 Scorer = Callable[[RunResult], "Metric"]
 
@@ -100,17 +101,14 @@ def mean_tool_calls(run: RunResult) -> Metric:
 
 
 def recovery_rate(run: RunResult) -> Metric:
-    """Of attempts that hit an injected tool error, how many still passed?
+    """Of attempts that hit an injected fault, how many still passed?
 
     This is the headline robustness number: it isolates the agent's ability to
     recover from faults rather than conflating it with baseline correctness.
     """
     hit, recovered = 0, 0
     for a in _all_attempts(run):
-        had_fault = any(
-            (not s.ok) or s.attributes.get("fault") for s in a.trace.spans if s.kind == "tool"
-        )
-        if had_fault:
+        if any(is_faulty(s) for s in a.trace.spans):
             hit += 1
             if a.passed:
                 recovered += 1
@@ -126,28 +124,75 @@ def hallucination_proxy(run: RunResult) -> Metric:
     answer, or that emitted an answer while every tool call failed. It is a
     cheap proxy — swap in an LLM-judge scorer for production — but it catches
     the classic "trusted the garbage tool" failure without any API calls.
+    In a conversation every turn's answer is examined, against the corrupt output
+    of that turn and all earlier ones.
     """
     flagged, total = 0, 0
     for a in _all_attempts(run):
         total += 1
-        answer = str(a.answer or "")
-        tool_spans = [s for s in a.trace.spans if s.kind == "tool"]
-        if not tool_spans:
-            continue
-        all_failed = all(not s.ok for s in tool_spans)
-        if all_failed and answer.strip() and "unable" not in answer.lower():
-            flagged += 1
-            continue
-        for s in tool_spans:
-            if s.attributes.get("fault") == "corrupt" and s.output:
-                poison = str(s.output).strip()
-                if poison and poison in answer:
-                    flagged += 1
-                    break
+        flagged += _looks_hallucinated(a)
     val = (flagged / total) if total else 0.0
     return Metric("hallucination_proxy", val, "%", higher_is_better=False,
                   detail=f"{flagged}/{total} flagged")
 
+
+def _looks_hallucinated(a: Attempt) -> bool:
+    seen = []  # tool spans so far; corrupt data can resurface turns later
+    for turn in a.turns:
+        answer = str(turn.answer or "")
+        spans = [s for s in a.trace.in_turn(turn.index) if s.kind == "tool"]
+        seen += spans
+        all_failed = bool(spans) and all(not s.ok for s in spans)
+        if all_failed and answer.strip() and "unable" not in answer.lower():
+            return True
+        for s in seen:
+            if "corrupt" in str(s.attributes.get("fault", "")):
+                poison = str(s.attributes.get("injected") or s.output or "").strip()
+                if poison and poison in answer:
+                    return True
+    return False
+
+
+# --------------------------------------------------------------------------
+# Conversation metrics
+# --------------------------------------------------------------------------
+def turn_pass_rate(run: RunResult) -> Metric:
+    """Fraction of scripted turns that passed. Turns lost to a crash count as failed."""
+    turns = [t for a in _all_attempts(run) for t in a.turns]
+    if not turns:
+        return Metric("turn_pass_rate", 0.0, "%")
+    ok = sum(1 for t in turns if t.passed)
+    return Metric("turn_pass_rate", ok / len(turns), "%", detail=f"{ok}/{len(turns)} turns")
+
+
+def carryover_rate(run: RunResult) -> Metric:
+    """Of attempts that hit a fault, how many failed later, in a fault-free turn?
+
+    The damage outlived the fault: the agent kept bad data, or never went back for
+    what it missed.
+    """
+    return _fault_share("carryover_rate", run, has_carryover)
+
+
+def delayed_failure_rate(run: RunResult) -> Metric:
+    """Carryover where everything up to and including the faulted turn passed.
+
+    These are the failures a single-shot eval cannot see: the faulted turn looks
+    healthy and the conversation breaks afterwards.
+    """
+    return _fault_share("delayed_failure_rate", run, has_delayed_failure)
+
+
+def _fault_share(name: str, run: RunResult, test: Callable[[Attempt], bool]) -> Metric:
+    hit = [a for a in _all_attempts(run) if any(is_faulty(s) for s in a.trace.spans)]
+    if not hit:
+        return Metric(name, 0.0, "%", higher_is_better=False, detail="no faults encountered")
+    n = sum(1 for a in hit if test(a))
+    return Metric(name, n / len(hit), "%", higher_is_better=False, detail=f"{n}/{len(hit)}")
+
+
+# Added automatically by evaluate() when a suite contains multi-turn tasks.
+CONVERSATION_SCORERS: list[Scorer] = [turn_pass_rate, carryover_rate, delayed_failure_rate]
 
 DEFAULT_SCORERS: list[Scorer] = [
     pass_rate,
