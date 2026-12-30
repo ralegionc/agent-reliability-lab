@@ -238,6 +238,16 @@ Built-in conversation checks are `never_contains`, `every_turn(check)`, and
 reappear later. If the agent crashes the conversation stops there. The turns before the
 crash are still judged and the ones after it count as failed.
 
+**Honest is not always right.** "I couldn't find that" is the correct answer during an
+outage and a wrong one when the tool was working. Put it in `if_broken` instead of
+`checks`: it is then accepted only in a turn that a fault really hit. Add
+`only_numbers(...)` to stop an invented figure from hiding behind a polite disclaimer:
+
+```python
+Turn("What is enterprise AI ROI?", [matches(r"2\.4")],
+     if_broken=[matches("unable|couldn't find"), only_numbers([2026])])
+```
+
 ### What it found
 
 [`conversation_suite.py`](../examples/suites/conversation_suite.py) runs three

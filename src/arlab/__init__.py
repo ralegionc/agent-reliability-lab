@@ -77,6 +77,7 @@ from .task import (
     matches,
     never_contains,
     not_contains,
+    only_numbers,
     predicate,
 )
 from .tools import Tool, ToolRegistry
@@ -147,6 +148,7 @@ __all__ = [
     "matches",
     "never_contains",
     "not_contains",
+    "only_numbers",
     "predicate",
     "score_all",
     "write_explorer",

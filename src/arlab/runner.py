@@ -193,7 +193,9 @@ class Runner:
         # After a crash the turns before it are still judged on their own checks.
         # Otherwise a bad turn 2 would look healthy just because turn 4 crashed.
         answers = [t.answer for t in attempt.turns if t.reached and not t.crashed]
-        attempt.checks = task.evaluate_conversation(answers, complete=not attempt.crashed)
+        attempt.checks = task.evaluate_conversation(
+            answers, complete=not attempt.crashed,
+            broken_turns={s.turn for s in trace.spans if s.attributes.get("fault") and s.turn})
         for name, result in attempt.checks:
             for turn in attempt.turns:
                 if turn.index in result.turns:

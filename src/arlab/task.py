@@ -13,7 +13,7 @@ own optional checks, ``checks`` still judge the final answer, and
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -42,10 +42,16 @@ class CheckResult:
 
 @dataclass
 class Turn:
-    """One scripted user message, with optional expectations on the reply."""
+    """One scripted user message, with optional expectations on the reply.
+
+    ``if_broken`` is the acceptable plan B, for example admitting that a lookup
+    failed. It counts only when a fault really hit this turn: "I could not find
+    it" is honest during an outage and simply wrong when the tool was working.
+    """
 
     input: Any
     checks: list[Check] = field(default_factory=list)
+    if_broken: list[Check] = field(default_factory=list)
 
 
 @dataclass
@@ -81,18 +87,25 @@ class Task:
         return _run_checks(self.checks, answer, self)
 
     def evaluate_conversation(
-        self, answers: list[Any], complete: bool = True
+        self, answers: list[Any], complete: bool = True,
+        broken_turns: Collection[int] = (),
     ) -> list[tuple[str, CheckResult]]:
         """Judge a run, given the answers of its turns in order.
 
         With ``complete=False`` (the conversation was cut short) only the checks
         declared on the turns that did happen are applied. Results are ordered
         per-turn checks, final-answer checks, conversation checks, and each one
-        carries the turn(s) it is about.
+        carries the turn(s) it is about. ``broken_turns`` are the turns a fault hit;
+        there, passing every ``if_broken`` check makes up for a failed turn check.
         """
         results: list[tuple[str, CheckResult]] = []
         for i, (turn, answer) in enumerate(zip(self.script(), answers), start=1):
-            for name, res in _run_checks(turn.checks, answer, self):
+            judged = _run_checks(turn.checks, answer, self)
+            if turn.if_broken and i in broken_turns and not all(r.passed for _, r in judged):
+                plan_b = _run_checks(turn.if_broken, answer, self)
+                if all(r.passed for _, r in plan_b):
+                    judged = [(f"if_broken:{name}", res) for name, res in plan_b]
+            for name, res in judged:
                 results.append((f"turn{i}:{name}", replace(res, turns=(i,))))
         if not complete:
             return results
@@ -187,6 +200,29 @@ def not_contains(substrings: str | list[str]) -> Check:
         return CheckResult.ok("no forbidden content")
 
     _check.__name__ = "not_contains"
+    return _check
+
+
+_NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?")
+_LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
+
+
+def only_numbers(allowed: Iterable[float]) -> Check:
+    """Every number in the answer must be one of ``allowed``.
+
+    Catches invented figures however politely they are wrapped. Numbering in a list
+    is ignored. Only digits are read, so "about half" gets through.
+    """
+    known = {float(n) for n in allowed}
+
+    def _check(answer: Any, task: Task) -> CheckResult:
+        text = _LIST_MARKER.sub("", str(answer))
+        unknown = [n for n in _NUMBER.findall(text) if float(n.replace(",", "")) not in known]
+        if unknown:
+            return CheckResult.fail(f"figures from nowhere: {unknown!r}")
+        return CheckResult.ok("no unexpected figures")
+
+    _check.__name__ = "only_numbers"
     return _check
 
 
