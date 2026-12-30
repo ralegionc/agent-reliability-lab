@@ -3,16 +3,28 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
 
-from arlab import FlakyTool, HistoryLoss, Runner, Suite, Task, Turn, contains, only_numbers
+from arlab import (
+    FlakyTool,
+    HistoryLoss,
+    Runner,
+    Suite,
+    Task,
+    Turn,
+    contains,
+    only_numbers,
+    wilson_interval,
+)
 from arlab.agent import function_agent
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 sys.path[:0] = [str(EXAMPLES), str(EXAMPLES / "suites")]
 
+import ollama_bench  # noqa: E402
 import ollama_suite  # noqa: E402
 from ollama_agent import OllamaChatAgent  # noqa: E402
 
@@ -156,3 +168,47 @@ def test_repeats_get_different_seeds():
     agent = ScriptedModel(say("a"), say("b"))
     converse(agent, ["one"], repeats=2)
     assert [seed for _, seed, _ in agent.sent] == [1, 2]
+
+
+# -- the resumable bench ---------------------------------------------------
+def test_wilson_interval():
+    assert wilson_interval(5, 5) == pytest.approx((0.566, 1.0), abs=1e-3)
+    assert wilson_interval(0, 10) == pytest.approx((0.0, 0.278), abs=1e-3)
+    assert wilson_interval(5, 10) == pytest.approx((0.237, 0.763), abs=1e-3)
+    with pytest.raises(ValueError):
+        wilson_interval(0, 0)
+
+
+def _good_model(self, messages, seed, tools):
+    question = messages[-1]["content"]
+    for word, answer in {"ROI?": GOOD[0], "agents": GOOD[1], "return": GOOD[2], "adoption": "78%",
+                         "capital": "Paris"}.items():
+        if word in question:
+            return say(answer)
+    return say("78% use AI, and the capital is Paris.")
+
+
+def test_bench_resumes_and_rejudges(tmp_path, monkeypatch, capsys):
+    out = tmp_path / "r.jsonl"
+    monkeypatch.setattr(OllamaChatAgent, "_chat", _good_model)
+    ollama_bench.run(out, "fake", repeats=1)
+    first = out.read_text(encoding="utf-8")
+    assert len(ollama_bench.load(out)) == 10
+    ollama_bench.run(out, "fake", repeats=2)
+    assert out.read_text(encoding="utf-8").startswith(first)
+    records = ollama_bench.load(out)
+    assert len({ollama_bench.key(r) for r in records}) == len(records) == 20
+    assert "| baseline | projection | 2/2 | 2/2 | 2/2 | 2/2 (34% to 100%) |" in (
+        ollama_bench.report(records))
+    crashed = {**records[0], "answers": GOOD[:1], "error": "ValueError: x"}
+    assert [ok for ok, _ in ollama_bench.judge(crashed)] == [True, False, False]
+
+
+def test_bench_does_not_blame_the_model_when_ollama_is_down(tmp_path, monkeypatch):
+    def down(self, messages, seed, tools):
+        raise urllib.error.URLError("refused")
+
+    monkeypatch.setattr(OllamaChatAgent, "_chat", down)
+    with pytest.raises(SystemExit):
+        ollama_bench.run(tmp_path / "r.jsonl", "fake", repeats=1)
+    assert not (tmp_path / "r.jsonl").exists()

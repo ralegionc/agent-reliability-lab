@@ -34,19 +34,20 @@ TOOLS = [
 
 class OllamaChatAgent(BaseAgent):
     def __init__(self, model: str, max_tool_rounds: int = 3, temperature: float = 0.7,
-                 host: str | None = None):
+                 host: str | None = None, first_seed: int = 1):
         self.model = model
         self.name = model.replace(":", "-")
         self.max_tool_rounds = max_tool_rounds
         self.temperature = temperature
         self.host = host or os.environ.get("ARLAB_OLLAMA", "http://127.0.0.1:11434")
+        self.first_seed = first_seed
         self._conversations: Counter[str] = Counter()
 
     def run(self, ctx: AgentContext) -> AgentResult:
         if ctx.turn == 1:
             # Repeats must differ from each other, but the whole run be repeatable.
+            ctx.state["seed"] = self.first_seed + self._conversations[str(ctx.task_input)]
             self._conversations[str(ctx.task_input)] += 1
-            ctx.state["seed"] = self._conversations[str(ctx.task_input)]
         # Our own message list has the tool results. If a fault wiped it, all that is
         # left is the visible transcript.
         messages = ctx.state.get("messages") or [
@@ -86,5 +87,5 @@ class OllamaChatAgent(BaseAgent):
         request = urllib.request.Request(
             f"{self.host}/api/chat", json.dumps(body).encode(),
             {"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=300) as response:
+        with urllib.request.urlopen(request, timeout=900) as response:
             return json.load(response)["message"]

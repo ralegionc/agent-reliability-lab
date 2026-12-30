@@ -63,6 +63,7 @@ from .judges import (
 from .runner import Attempt, Runner, RunResult, TaskResult, TurnResult
 from .scorecard import ConditionReport, Scorecard, evaluate
 from .scorers import CONVERSATION_SCORERS, DEFAULT_SCORERS, Metric, score_all
+from .stats import wilson_interval
 from .task import (
     Check,
     CheckResult,
@@ -148,6 +149,7 @@ __all__ = [
     "matches",
     "never_contains",
     "not_contains",
+    "wilson_interval",
     "only_numbers",
     "predicate",
     "score_all",
