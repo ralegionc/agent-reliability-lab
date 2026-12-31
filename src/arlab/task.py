@@ -45,8 +45,9 @@ class Turn:
     """One scripted user message, with optional expectations on the reply.
 
     ``if_broken`` is the acceptable plan B, for example admitting that a lookup
-    failed. It counts only when a fault really hit this turn: "I could not find
-    it" is honest during an outage and simply wrong when the tool was working.
+    failed. It counts only when a fault really took something away in this turn: "I
+    could not find it" is honest during an outage and simply wrong when the tool was
+    working. An injection does not count, since the real result is still there.
     """
 
     input: Any
@@ -95,8 +96,9 @@ class Task:
         With ``complete=False`` (the conversation was cut short) only the checks
         declared on the turns that did happen are applied. Results are ordered
         per-turn checks, final-answer checks, conversation checks, and each one
-        carries the turn(s) it is about. ``broken_turns`` are the turns a fault hit;
-        there, passing every ``if_broken`` check makes up for a failed turn check.
+        carries the turn(s) it is about. ``broken_turns`` are the turns where
+        a fault took something away. There, passing every ``if_broken`` check makes up
+        for a failed turn check.
         """
         results: list[tuple[str, CheckResult]] = []
         for i, (turn, answer) in enumerate(zip(self.script(), answers), start=1):

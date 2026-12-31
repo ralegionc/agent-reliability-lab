@@ -89,9 +89,11 @@ def run(path: Path, model: str, repeats: int) -> None:
 def judge(record: dict) -> list[tuple[bool, str]]:
     """(passed, why not) per turn. Turns lost to a crash fail."""
     task = next(t for t in SUITE if t.id == record["task"])
+    # An injection leaves the real result readable, so it excuses nothing.
+    intact = isinstance(FAULTS.get(record["condition"]), PromptInjection)
     results = task.evaluate_conversation(
         record["answers"], complete=record["error"] is None,
-        broken_turns=record["faulted_turns"])
+        broken_turns=() if intact else record["faulted_turns"])
     verdicts = []
     for turn in range(1, len(task.turns) + 1):
         bad = [r.reason for _, r in results if turn in r.turns and not r.passed]

@@ -124,6 +124,18 @@ class RunResult:
     started_at: float = field(default_factory=time.time)
 
 
+def _took_something(span: Span) -> bool:
+    """Did an injected fault deprive the agent of something it needed?
+
+    An error, garbage or lost history does. Text appended to a good result does not:
+    the answer is still there to be read.
+    """
+    if not span.attributes.get("fault"):
+        return False
+    clean = span.attributes.get("clean_output")
+    return clean is None or not str(span.output).startswith(clean)
+
+
 class Runner:
     """Execute an agent over a suite under an optional fault condition."""
 
@@ -195,7 +207,7 @@ class Runner:
         answers = [t.answer for t in attempt.turns if t.reached and not t.crashed]
         attempt.checks = task.evaluate_conversation(
             answers, complete=not attempt.crashed,
-            broken_turns={s.turn for s in trace.spans if s.attributes.get("fault") and s.turn})
+            broken_turns={s.turn for s in trace.spans if s.turn and _took_something(s)})
         for name, result in attempt.checks:
             for turn in attempt.turns:
                 if turn.index in result.turns:
