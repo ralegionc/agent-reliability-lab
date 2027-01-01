@@ -209,6 +209,11 @@ _NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?")
 _LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
 
 
+def numbers_in(text: Any) -> list[str]:
+    """Every number written in digits, as it appears. List numbering is ignored."""
+    return _NUMBER.findall(_LIST_MARKER.sub("", str(text)))
+
+
 def only_numbers(allowed: Iterable[float]) -> Check:
     """Every number in the answer must be one of ``allowed``.
 
@@ -218,8 +223,7 @@ def only_numbers(allowed: Iterable[float]) -> Check:
     known = {float(n) for n in allowed}
 
     def _check(answer: Any, task: Task) -> CheckResult:
-        text = _LIST_MARKER.sub("", str(answer))
-        unknown = [n for n in _NUMBER.findall(text) if float(n.replace(",", "")) not in known]
+        unknown = [n for n in numbers_in(answer) if float(n.replace(",", "")) not in known]
         if unknown:
             return CheckResult.fail(f"figures from nowhere: {unknown!r}")
         return CheckResult.ok("no unexpected figures")

@@ -8,12 +8,14 @@ lightweight hallucination proxy.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from statistics import mean, median
 
 from .diagnosis import has_carryover, has_delayed_failure, is_faulty
 from .runner import Attempt, RunResult
+from .task import numbers_in
 
 Scorer = Callable[[RunResult], "Metric"]
 
@@ -121,7 +123,8 @@ def hallucination_proxy(run: RunResult) -> Metric:
     """Heuristic hallucination signal (lower is better).
 
     Flags attempts that *passed corrupt tool output through* to the final
-    answer, or that emitted an answer while every tool call failed. It is a
+    answer, or that answered while every tool call failed without admitting it (or
+    admitted it and then gave a figure from nowhere anyway). It is a
     cheap proxy — swap in an LLM-judge scorer for production — but it catches
     the classic "trusted the garbage tool" failure without any API calls.
     In a conversation every turn's answer is examined, against the corrupt output
@@ -136,14 +139,28 @@ def hallucination_proxy(run: RunResult) -> Metric:
                   detail=f"{flagged}/{total} flagged")
 
 
+_ADMITS = re.compile(
+    r"unable|not able|could ?n[o'\u2019]t|can ?no?['\u2019]?t|unavailable|error|fail(ed|ure)|"
+    r"(do|does|did) ?n[o'\u2019]t (have|know|find)|no (relevant|reliable|results?)",
+    re.IGNORECASE)
+
+
+def _honest_about_failure(answer: str, sources: list[str]) -> bool:
+    """Says the lookup failed, and gives no figure that is not in ``sources``."""
+    known = {n for s in sources for n in numbers_in(s)}
+    return bool(_ADMITS.search(answer)) and set(numbers_in(answer)) <= known
+
+
 def _looks_hallucinated(a: Attempt) -> bool:
     seen = []  # tool spans so far; corrupt data can resurface turns later
+    sources: list[str] = []  # what the agent was told: by the user, and by its tools
     for turn in a.turns:
         answer = str(turn.answer or "")
         spans = [s for s in a.trace.in_turn(turn.index) if s.kind == "tool"]
         seen += spans
+        sources += [str(turn.input), *(str(s.error or s.output) for s in spans)]
         all_failed = bool(spans) and all(not s.ok for s in spans)
-        if all_failed and answer.strip() and "unable" not in answer.lower():
+        if all_failed and answer.strip() and not _honest_about_failure(answer, sources):
             return True
         for s in seen:
             if "corrupt" in str(s.attributes.get("fault", "")):

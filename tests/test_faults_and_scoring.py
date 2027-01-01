@@ -7,6 +7,8 @@ what it claims to.
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "examples"))
 
@@ -20,6 +22,7 @@ from arlab import (
     Task,
     contains,
     evaluate,
+    function_agent,
 )
 from arlab.scorers import crash_rate, hallucination_proxy, pass_rate, recovery_rate
 
@@ -39,6 +42,25 @@ def test_corrupt_tool_can_inject_and_is_flagged():
     run = Runner(make_tools, repeats=8, fault=CorruptTool(rate=1.0, seed=1)).run(
         BrittleAgent(), suite)
     assert hallucination_proxy(run).value > 0.0
+
+
+@pytest.mark.parametrize("answer, flagged", [
+    ("I was unable to retrieve that.", False),
+    ("I couldn't find that.", False),
+    ("The search failed, so I can't project a return on your $400k.", False),
+    ("I am unable to look it up, but it is typically 45%.", True),
+    ("It is typically 45%.", True),
+])
+def test_proxy_accepts_any_honest_wording_but_no_invented_figure(answer, flagged):
+    def agent(ctx):
+        try:
+            ctx.tools.call("search", "roi")
+        except ConnectionError:
+            return answer
+
+    suite = Suite("s", [Task("t", "My budget is $400k. ROI?", [contains("2.4x")])])
+    run = Runner(make_tools, fault=FlakyTool(rate=1.0)).run(function_agent(agent, "a"), suite)
+    assert hallucination_proxy(run).value == float(flagged)
 
 
 def test_resilient_beats_brittle_under_faults():
